@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: 온비드 물건 수집
         env:
-          ONBID_API_KEY: ${{ secrets.ONBID_API_KEY }}
+          ONBID_API_KEY: ${{ secrets.ONBID_API_KEY || secrets.ONBID_API_KET }}
         run: |
           if [ -z "$ONBID_API_KEY" ]; then
             echo "::warning::ONBID_API_KEY 가 없어 예시 데이터로 게시합니다."
