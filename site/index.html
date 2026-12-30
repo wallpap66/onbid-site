@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>공매 물건 찾기</title>
+<meta name="description" content="온비드 부동산 공매 물건을 지역, 용도, 가격으로 찾아보세요.">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#17231f;--sub:#5b6964;--line:#d9e0dd;--key:#0b6b50;--soft:#e2f0eb;--hot:#b3361e}
+@media(prefers-color-scheme:dark){:root{--bg:#111816;--card:#1a2320;--ink:#e8efec;--sub:#9dada7;--line:#2e3a36;--key:#5cc9a4;--soft:#1f3a32;--hot:#ff8f75}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+.wrap{max-width:1080px;margin:auto;padding:0 18px}
+header{padding:34px 0 18px}h1{font-size:28px;line-height:1.25;margin:0 0 6px}header p{margin:0;color:var(--sub)}
+#notice{background:#fff0c9;color:#5a4100;padding:10px 14px;border-radius:8px;margin-bottom:14px}
+form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+label{font-size:14px;color:var(--sub);display:block}
+select,input[type=search]{width:100%;height:44px;margin-top:4px;padding:0 10px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.checks{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.checks label{display:flex;gap:8px;align-items:center;min-height:32px;color:var(--ink);font-size:15px}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--key)}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;min-height:40px}
+.checks button{margin-left:auto}
+:focus-visible{outline:3px solid var(--key);outline-offset:2px}
+#count{margin:20px 0 10px;font-weight:700}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;padding:0;margin:0;list-style:none}
+#list li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.top{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--sub)}
+.dday{font-weight:700;color:var(--key);white-space:nowrap}.dday.hot{color:var(--hot)}
+h2{font-size:17px;line-height:1.4;margin:0}
+.price{font-size:23px;font-weight:700;font-variant-numeric:tabular-nums}
+.price small{font-size:14px;font-weight:400;color:var(--sub);margin-right:6px}
+.meta{font-size:14px;color:var(--sub)}
+.tags{display:flex;flex-wrap:wrap;gap:6px}.tags span{font-size:13px;background:var(--soft);padding:2px 8px;border-radius:6px}
+.foot{margin-top:auto;padding-top:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+.foot button{font-size:14px}
+#more{display:block;margin:22px auto}
+footer{margin:34px 0;padding-top:18px;border-top:1px solid var(--line);font-size:14px;color:var(--sub)}a{color:var(--key)}
+[hidden]{display:none!important}
+@media(max-width:760px){form{grid-template-columns:1fr 1fr}h1{font-size:24px}#list{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>공매 물건 찾기</h1><p id="updated">불러오는 중…</p></header>
+<div id="notice" hidden>지금은 화면 확인용 <b>가짜 예시 데이터</b>입니다. API 키를 등록하고 수집을 실행하면 실제 물건으로 바뀝니다.</div>
+<form id="f">
+<label>시·도<select name="sido"></select></label>
+<label>시·군·구<select name="sgg"></select></label>
+<label>용도<select name="use"></select></label>
+<label>최저입찰가<select name="max"><option value="">전체</option><option value="5e7">5천만 원 이하</option><option value="1e8">1억 원 이하</option><option value="3e8">3억 원 이하</option><option value="5e8">5억 원 이하</option><option value="1e9">10억 원 이하</option></select></label>
+<label>유찰 횟수<select name="fails"><option value="">전체</option><option value="1">1회 이상</option><option value="2">2회 이상</option><option value="3">3회 이상</option><option value="5">5회 이상</option></select></label>
+<label>재산 종류<select name="type"></select></label>
+<label>정렬<select name="sort"><option value="end">마감 빠른 순</option><option value="price">가격 낮은 순</option><option value="ratio">감정가 대비 낮은 순</option><option value="fails">유찰 많은 순</option></select></label>
+<label>검색<input type="search" name="q" placeholder="동 이름, 물건번호"></label>
+<div class="checks"><label><input type="checkbox" name="noshare">지분 물건 제외</label><label><input type="checkbox" name="direct">수의계약 가능만</label><button type="reset">조건 초기화</button></div>
+</form>
+<p id="count" aria-live="polite"></p>
+<ul id="list"></ul>
+<button id="more" hidden>더 보기</button>
+<footer>출처: 한국자산관리공사 온비드, 공공데이터포털. 이 화면은 참고용이며 일정과 가격이 바뀌거나 취소될 수 있습니다. 입찰 전에 반드시 <a href="https://www.onbid.co.kr" target="_blank" rel="noopener">온비드</a>에서 물건관리번호로 원문을 확인하세요.</footer>
+</div>
+<script>
+const $=s=>document.querySelector(s),f=$('#f'),PAGE=30;let all=[],shown=PAGE,hits=[];
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const won=n=>{if(n==null)return'비공개';if(n<1e4)return n.toLocaleString()+'원';let m=Math.round(n/1e4),e=Math.floor(m/1e4);m%=1e4;return[(e?e.toLocaleString()+'억':''),(m?m.toLocaleString()+'만':'')].filter(Boolean).join(' ')+' 원'};
+const date=s=>s&&new Date(`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T${s.slice(8,10)}:${s.slice(10,12)}:00+09:00`);
+const show=s=>s?`${+s.slice(4,6)}/${+s.slice(6,8)} ${s.slice(8,10)}:${s.slice(10,12)}`:'미정';
+const day=d=>Math.floor((d.getTime()+324e5)/864e5);
+const ratio=i=>i.price&&i.appraisal?i.price/i.appraisal:null;
+const last=v=>v==null?Infinity:v;
+function options(name,vals){const s=f[name],old=s.value;s.replaceChildren(new Option('전체',''),...[...new Set(vals)].filter(Boolean).sort((a,b)=>a.localeCompare(b,'ko')).map(v=>new Option(v,v)));s.value=old;if(s.selectedIndex<0)s.value=''}
+const districts=()=>{options('sgg',f.sido.value?all.filter(i=>i.sido===f.sido.value).map(i=>i.sgg):[]);f.sgg.disabled=!f.sido.value};
+function apply(){const v=Object.fromEntries(new FormData(f)),q=(v.q||'').trim();
+ try{localStorage.setItem('filters',JSON.stringify(v))}catch{}
+ hits=all.filter(i=>(!v.sido||i.sido===v.sido)&&(!v.sgg||i.sgg===v.sgg)&&(!v.use||i.use===v.use)&&(!v.type||i.type===v.type)&&(!v.max||(i.price!=null&&i.price<=+v.max))&&(!v.fails||i.fails>=+v.fails)&&(!v.noshare||!i.share)&&(!v.direct||i.direct)&&(!q||[i.name,i.sido,i.sgg,i.emd,i.id,i.use2].join(' ').includes(q)));
+ const k={end:i=>last(date(i.end)?.getTime()),price:i=>last(i.price),ratio:i=>last(ratio(i)),fails:i=>-i.fails}[v.sort];
+ hits.sort((a,b)=>{const x=k(a),y=k(b);return x<y?-1:x>y?1:0});shown=PAGE;draw()}
+function card(i){const li=el('li'),top=el('div','top'),end=date(i.end);
+ top.append(el('span','',[i.sido,i.sgg,i.emd].filter(Boolean).join(' ')));
+ if(end){const n=day(end)-day(new Date());top.append(el('span','dday'+(n<=3?' hot':''),n?`마감 D-${n}`:'오늘 마감'))}
+ const p=el('div','price');p.append(el('small','','최저입찰가'),won(i.price));
+ const r=ratio(i),tags=el('div','tags');[i.use2||i.use,i.type,`유찰 ${i.fails}회`,i.share&&'지분 물건',i.direct&&'수의계약 가능'].filter(Boolean).forEach(t=>tags.append(el('span','',t)));
+ const foot=el('div','foot'),b=el('button','','번호 복사');b.type='button';b.onclick=async()=>{try{await navigator.clipboard.writeText(i.id);b.textContent='복사됨'}catch{b.textContent='복사 실패'}setTimeout(()=>b.textContent='번호 복사',1500)};
+ foot.append(el('span','',i.id),b);
+ const area=[i.land&&`토지 ${i.land.toLocaleString()}㎡`,i.bld&&`건물 ${i.bld.toLocaleString()}㎡`].filter(Boolean).join(' · ');
+ li.append(top,el('h2','',i.name),p,el('div','meta',i.appraisal?`감정가 ${won(i.appraisal)}${r?` (감정가의 ${Math.round(r*100)}%)`:''}`:'감정가 정보 없음'),el('div','meta',i.start||i.end?`입찰 ${show(i.start)} ~ ${show(i.end)}`:'입찰 일정 미정'));
+ if(area)li.append(el('div','meta',area));li.append(tags,foot);return li}
+function draw(){$('#count').textContent=hits.length?`물건 ${hits.length.toLocaleString()}개`:'조건에 맞는 물건이 없습니다. 조건을 줄여 보세요.';$('#list').replaceChildren(...hits.slice(0,shown).map(card));$('#more').hidden=shown>=hits.length}
+$('#more').onclick=()=>{shown+=PAGE;draw()};
+f.oninput=e=>{if(e.target.name==='sido'){f.sgg.value='';districts()}apply()};
+f.onsubmit=e=>e.preventDefault();f.onreset=()=>setTimeout(()=>{districts();apply()});
+fetch('data/items.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+ all=d.items.filter(i=>!i.end||date(i.end)>new Date());$('#notice').hidden=!d.sample;
+ $('#updated').textContent=d.sample?'온비드 부동산 공매 물건을 조건별로 찾아보세요':'온비드 부동산 공매 · '+new Date(d.updated).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'long',timeStyle:'short'})+' 갱신';
+ ['sido','use','type'].forEach(k=>options(k,all.map(i=>i[k])));
+ let s={};try{s=JSON.parse(localStorage.getItem('filters'))||{}}catch{}
+ for(const k in s)if(f[k]&&k!=='sgg'){if(f[k].type==='checkbox')f[k].checked=true;else f[k].value=s[k];if(f[k].tagName==='SELECT'&&f[k].selectedIndex<0)f[k].selectedIndex=0}
+ districts();if(s.sgg){f.sgg.value=s.sgg;if(f.sgg.selectedIndex<0)f.sgg.value=''}apply();
+}).catch(()=>{$('#updated').textContent='물건 정보를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.'});
+</script>
+</body>
+</html>
