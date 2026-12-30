@@ -8,31 +8,85 @@ on:
     branches: [main]
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
   group: pages
 jobs:
-  update:
+  # GitHub 서버에 따라 공공데이터포털 접속이 안 될 때가 있어, 실패하면 다음 서버에서 다시 합니다.
+  try1:
+    name: 수집 1차
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
+    outputs:
+      ok: ${{ steps.c.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: c
+        continue-on-error: true
+        uses: ./.github/actions/collect
+        with:
+          key: ${{ secrets.ONBID_API_KEY || secrets.ONBID_API_KET }}
+  try2:
+    name: 수집 2차
+    needs: try1
+    if: ${{ !cancelled() && needs.try1.result != 'skipped' && needs.try1.outputs.ok != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      ok: ${{ steps.c.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: c
+        continue-on-error: true
+        uses: ./.github/actions/collect
+        with:
+          key: ${{ secrets.ONBID_API_KEY || secrets.ONBID_API_KET }}
+  try3:
+    name: 수집 3차
+    needs: try2
+    if: ${{ !cancelled() && needs.try2.result != 'skipped' && needs.try2.outputs.ok != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      ok: ${{ steps.c.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: c
+        continue-on-error: true
+        uses: ./.github/actions/collect
+        with:
+          key: ${{ secrets.ONBID_API_KEY || secrets.ONBID_API_KET }}
+  try4:
+    name: 수집 4차
+    needs: try3
+    if: ${{ !cancelled() && needs.try3.result != 'skipped' && needs.try3.outputs.ok != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      ok: ${{ steps.c.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: c
+        continue-on-error: true
+        uses: ./.github/actions/collect
+        with:
+          key: ${{ secrets.ONBID_API_KEY || secrets.ONBID_API_KET }}
+  deploy:
+    name: 게시
+    needs: [try1, try2, try3, try4]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
-      - name: 온비드 물건 수집
-        env:
-          ONBID_API_KEY: ${{ secrets.ONBID_API_KEY || secrets.ONBID_API_KET }}
+      - name: 수집 성공 확인
+        if: ${{ !contains(needs.*.outputs.ok, 'true') }}
         run: |
-          if [ -z "$ONBID_API_KEY" ]; then
-            echo "::warning::ONBID_API_KEY 가 없어 예시 데이터로 게시합니다."
-          else
-            python3 collect.py
-          fi
+          echo "::error::모든 수집 시도가 실패했습니다. 기존 홈페이지는 그대로 유지됩니다."
+          exit 1
       - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
       - id: deploy
         uses: actions/deploy-pages@v5

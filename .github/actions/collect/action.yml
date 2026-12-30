@@ -1,0 +1,23 @@
+name: 온비드 수집
+description: 물건을 수집하고, 성공하면 홈페이지 파일을 묶어 둡니다.
+inputs:
+  key:
+    required: true
+    description: 공공데이터포털 인증키
+outputs:
+  ok:
+    description: 성공하면 true
+    value: ${{ steps.done.outputs.ok }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ONBID_API_KEY: ${{ inputs.key }}
+      run: python3 collect.py
+    - uses: actions/upload-pages-artifact@v5
+      with:
+        path: site
+    - id: done
+      shell: bash
+      run: echo "ok=true" >> "$GITHUB_OUTPUT"

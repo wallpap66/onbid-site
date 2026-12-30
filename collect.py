@@ -16,7 +16,8 @@ PROPERTY_TYPES = {"0007": "압류재산", "0005": "기타일반재산", "0002": 
 DISPOSAL = "0001"   # 0001 = 매각
 ROWS = 500          # 한 번에 받을 건수 (크면 온비드 서버가 시간 초과를 냄)
 MAX_PAGES = 60      # 종류별 최대 페이지 (호출량 보호)
-RETRIES = 25        # 온비드 서버가 응답하지 않을 때 시도 횟수
+RETRIES = 25        # 수집 도중 끊겼을 때 시도 횟수
+FIRST_RETRIES = 7   # 처음부터 접속이 안 될 때 시도 횟수 (넘으면 다른 서버에서 시도)
 # --------------------------
 
 
@@ -51,11 +52,12 @@ def parse(raw):
 
 
 _conn = None
+_reached = False   # 한 번이라도 응답을 받았는지
 
 
 def fetch(path):
     """연결 하나를 계속 재사용합니다. 접속은 10초, 응답은 120초까지 기다립니다."""
-    global _conn
+    global _conn, _reached
     try:
         if _conn is None:
             u = urllib.parse.urlsplit(URL)
@@ -66,6 +68,7 @@ def fetch(path):
         _conn.request("GET", path)
         r = _conn.getresponse()
         raw = r.read()
+        _reached = _reached or r.status == 200
         if r.will_close:
             _conn.close()
             _conn = None
@@ -82,6 +85,8 @@ def call(key, **params):
     path = f"{urllib.parse.urlsplit(URL).path}?{query}"
     last = None
     for attempt in range(RETRIES):
+        if attempt >= FIRST_RETRIES and not _reached:
+            break
         if attempt:
             print(f"  재시도 {attempt}: {last}", flush=True)
             time.sleep(min(2 * attempt, 20))
