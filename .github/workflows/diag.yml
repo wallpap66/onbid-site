@@ -1,0 +1,15 @@
+name: 접속 시험
+on: {push: {branches: [diag-connection]}}
+permissions: {contents: read}
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy: {fail-fast: false, matrix: {n: [1,2,3,4,5]}}
+    steps:
+      - run: |
+          for i in 1 2 3 4 5 6; do
+            curl -s -o /dev/null --connect-timeout 15 -m 40 -w 'DIAG onbid http=%{http_code} dns=%{time_namelookup} connect=%{time_connect} total=%{time_total}\n' https://apis.data.go.kr/B010003/OnbidRlstListSrvc2/getRlstCltrList2 || true
+            sleep 3
+          done
+          curl -s -o /dev/null --connect-timeout 15 -m 30 -w 'DIAG portal http=%{http_code} connect=%{time_connect}\n' https://www.data.go.kr/ || true
