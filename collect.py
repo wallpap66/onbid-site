@@ -1,7 +1,7 @@
 """온비드 부동산 공매 물건을 받아 site/data/items.json 으로 저장합니다.
 인증키는 환경변수 ONBID_API_KEY 에서만 읽습니다. 이 파일에 키를 적지 마세요."""
-import json, os, sys, time
-import urllib.error, urllib.parse, urllib.request
+import http.client, json, os, sys, time
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -16,7 +16,7 @@ PROPERTY_TYPES = {"0007": "압류재산", "0005": "기타일반재산", "0002": 
 DISPOSAL = "0001"   # 0001 = 매각
 ROWS = 500          # 한 번에 받을 건수 (크면 온비드 서버가 시간 초과를 냄)
 MAX_PAGES = 60      # 종류별 최대 페이지 (호출량 보호)
-RETRIES = 8         # 온비드 서버가 응답하지 않을 때 시도 횟수
+RETRIES = 25        # 온비드 서버가 응답하지 않을 때 시도 횟수
 # --------------------------
 
 
@@ -50,28 +50,55 @@ def parse(raw):
     return items, int(body.get("totalCount") or len(items))
 
 
+_conn = None
+
+
+def fetch(path):
+    """연결 하나를 계속 재사용합니다. 접속은 10초, 응답은 120초까지 기다립니다."""
+    global _conn
+    try:
+        if _conn is None:
+            u = urllib.parse.urlsplit(URL)
+            kind = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+            _conn = kind(u.netloc, timeout=10)
+            _conn.connect()
+            _conn.sock.settimeout(120)
+        _conn.request("GET", path)
+        r = _conn.getresponse()
+        raw = r.read()
+        if r.will_close:
+            _conn.close()
+            _conn = None
+        return r.status, raw
+    except (OSError, http.client.HTTPException):
+        if _conn:
+            _conn.close()
+        _conn = None
+        raise
+
+
 def call(key, **params):
     query = urllib.parse.urlencode({"serviceKey": key, "resultType": "json", **params})
+    path = f"{urllib.parse.urlsplit(URL).path}?{query}"
     last = None
     for attempt in range(RETRIES):
         if attempt:
             print(f"  재시도 {attempt}: {last}", flush=True)
-            time.sleep(min(10 * attempt, 40))
+            time.sleep(min(2 * attempt, 20))
         try:
-            with urllib.request.urlopen(f"{URL}?{query}", timeout=90) as r:
-                raw = r.read()
-        except urllib.error.HTTPError as e:
-            if e.code < 500 and e.code != 429:
-                try:
-                    parse(e.read())
-                except ApiError as detail:
-                    raise ApiError(f"HTTP {e.code}: {detail}") from None
-                raise ApiError(f"HTTP {e.code}") from None
-            last = f"HTTP {e.code}"
-        except OSError as e:               # 연결 실패, 시간 초과
+            status, raw = fetch(path)
+        except (OSError, http.client.HTTPException) as e:
             last = f"연결 실패 ({type(e).__name__})"
-        else:
+            continue
+        if status == 200:
             return parse(raw)
+        if status < 500 and status != 429:
+            try:
+                parse(raw)
+            except ApiError as detail:
+                raise ApiError(f"HTTP {status}: {detail}")
+            raise ApiError(f"HTTP {status}")
+        last = f"HTTP {status}"
     raise ApiError(last)
 
 
