@@ -14,8 +14,9 @@ KST = timezone(timedelta(hours=9))
 PROPERTY_TYPES = {"0007": "압류재산", "0005": "기타일반재산", "0002": "공유재산",
                   "0010": "국유재산", "0008": "수탁재산"}
 DISPOSAL = "0001"   # 0001 = 매각
-ROWS = 1000         # 한 번에 받을 건수
-MAX_PAGES = 30      # 종류별 최대 페이지 (호출량 보호)
+ROWS = 500          # 한 번에 받을 건수 (크면 온비드 서버가 시간 초과를 냄)
+MAX_PAGES = 60      # 종류별 최대 페이지 (호출량 보호)
+RETRIES = 8         # 온비드 서버가 응답하지 않을 때 시도 횟수
 # --------------------------
 
 
@@ -52,11 +53,12 @@ def parse(raw):
 def call(key, **params):
     query = urllib.parse.urlencode({"serviceKey": key, "resultType": "json", **params})
     last = None
-    for attempt in range(4):
+    for attempt in range(RETRIES):
         if attempt:
-            time.sleep(5 * attempt)
+            print(f"  재시도 {attempt}: {last}", flush=True)
+            time.sleep(min(10 * attempt, 40))
         try:
-            with urllib.request.urlopen(f"{URL}?{query}", timeout=60) as r:
+            with urllib.request.urlopen(f"{URL}?{query}", timeout=90) as r:
                 raw = r.read()
         except urllib.error.HTTPError as e:
             if e.code < 500 and e.code != 429:
@@ -132,7 +134,7 @@ def main():
     key = urllib.parse.unquote(os.environ.get("ONBID_API_KEY", "").strip())
     if not key:
         sys.exit("ONBID_API_KEY 가 없습니다. GitHub Secrets 등록을 확인하세요.")
-    rows, calls = [], 0
+    rows, calls, began = [], 0, time.time()
     for code, label in PROPERTY_TYPES.items():
         for direct in ("N", "Y"):
             got = 0
@@ -150,7 +152,7 @@ def main():
                 time.sleep(0.2)
             else:
                 print(f"주의: {label} 물건이 많아 {got}건까지만 받았습니다.")
-            print(f"{label} (수의계약 {direct}): {got}건")
+            print(f"{label} (수의계약 {direct}): {got}건, 누적 {time.time() - began:.0f}초", flush=True)
     now = datetime.now(KST)
     items = nearest_rounds([tidy(r) for r in rows], now.strftime("%Y%m%d%H%M"))
     if not items:
